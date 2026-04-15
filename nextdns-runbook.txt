@@ -1,0 +1,98 @@
+NextDNS Local Runbook
+Generated: 2026-04-15
+
+Current State
+- Service status: running
+- Resolver path: localhost listener enabled (`listen localhost:53`)
+- System resolver entries: `nameserver[0] : 127.0.0.1` (observed)
+- CLI profile setting: `profile 3bb44f`
+- NextDNS test endpoint: `status: ok`, `protocol: DOH`, `clientName: nextdns-cli`
+
+Current CLI Configuration (`sudo nextdns config`)
+- control /var/run/nextdns.sock
+- profile 3bb44f
+- auto-activate true
+- listen localhost:53
+- cache-size 10MB
+- cache-max-age 0s
+- max-ttl 5s
+- report-client-info true
+- setup-router false
+- hardened-privacy false
+- bogus-priv true
+- use-hosts true
+- timeout 5s
+- max-inflight-requests 256
+- cache-metrics false
+- discovery-dns (empty)
+- mdns all
+- detect-captive-portals false
+- log-queries false
+- debug false
+
+Troubleshooting Steps Performed
+1) Initial validation
+- Ran `nextdns status` and `nextdns config`.
+- Encountered socket permission issue without sudo; sudo-based checks confirmed daemon health.
+
+2) Identified profile conflict
+- `test.nextdns.io` showed NextDNS in use, but via Apple DNS profile path (`clientName: apple-profile` previously seen).
+- Enumerated installed configuration profiles and found:
+  - `io.nextdns.3bb44f.profile`
+
+3) Removed Apple-managed DNS profile
+- Removed profile:
+  - `sudo profiles remove -identifier io.nextdns.3bb44f.profile`
+- Verified no system configuration profiles remained.
+
+4) Enforced CLI daemon path
+- Ran:
+  - `sudo nextdns stop`
+  - `sudo nextdns start`
+  - `sudo nextdns activate`
+- Verified:
+  - `sudo nextdns status` => running
+  - Resolver points to `127.0.0.1`
+  - `test.nextdns.io` shows `clientName: nextdns-cli`
+
+5) Final connectivity checks
+- DNS resolution succeeded for common domains (github.com, apple.com, cloudflare.com, openai.com).
+- HTTPS connectivity succeeded:
+  - github.com => HTTP 200
+  - apple.com => HTTP 301 (expected redirect)
+
+Logging / Diagnostics Notes
+- `sudo nextdns log` returned: `Error: exit status 65`
+- macOS unified log query failed:
+  - `log show --predicate 'process == "nextdns"' ...`
+  - Error: local log store corrupt/incomplete.
+- Despite log-read issues, live daemon and resolution checks were healthy.
+
+Useful Commands
+- Check daemon: `sudo nextdns status`
+- Show config: `sudo nextdns config`
+- Confirm resolver path: `scutil --dns | grep 'nameserver\[[0-9]\]'`
+- Verify NextDNS routing: `curl -sL https://test.nextdns.io`
+- Restart daemon: `sudo nextdns restart`
+- Re-activate local DNS hook: `sudo nextdns activate`
+
+Daily Ops Quick Reference
+1) Service health
+- `sudo nextdns status`
+
+2) Confirm intended profile is configured
+- `sudo nextdns config | grep '^profile '`
+
+3) Confirm system is using local NextDNS resolver
+- `scutil --dns | grep 'nameserver\[[0-9]\]'`
+
+4) Verify active NextDNS routing/protocol
+- `curl -sL https://test.nextdns.io`
+
+5) Fast DNS resolution check
+- `dscacheutil -q host -a name github.com`
+
+6) Recovery sequence (if resolution seems broken)
+- `sudo nextdns restart`
+- `sudo nextdns activate`
+- Re-test with: `curl -sL https://test.nextdns.io`
